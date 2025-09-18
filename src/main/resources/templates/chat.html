@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberChat | Real-Time Messaging</title>
+    <!-- WebSocket Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.5.2/dist/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #0d1117;
+            --bg-medium: #161b22;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --primary: #c937c1; /* Magenta */
+            --secondary: #00a9ff; /* Cyan */
+            --text-light: #e6edf3;
+            --text-dark: #7d8590;
+            --shadow: 0 10px 30px -15px rgba(0, 0, 0, 0.5);
+            --transition: all 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 169, 255, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 169, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 169, 255, 0); }
+        }
+
+        body {
+            font-family: 'Lexend', sans-serif;
+            margin: 0;
+            color: var(--text-light);
+            background-color: var(--bg-dark);
+            background-image: 
+                linear-gradient(var(--border-color) 1px, transparent 1px),
+                linear-gradient(to right, var(--border-color) 1px, transparent 1px);
+            background-size: 30px 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+
+        #app-container {
+            width: 100%;
+            max-width: 480px;
+            background: rgba(22, 27, 34, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: 1.5rem;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        /* --- Login Screen --- */
+        #connect-container {
+            padding: 2.5rem;
+            text-align: center;
+        }
+        .logo {
+            font-size: 2.5rem;
+            color: var(--primary);
+            margin-bottom: 1.5rem;
+        }
+        #connect-container h2 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin: 0 0 0.5rem 0;
+        }
+        #connect-container p {
+            color: var(--text-dark);
+            margin-bottom: 2rem;
+        }
+        #name {
+            width: 100%;
+            padding: 1rem;
+            background: var(--bg-dark);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            color: var(--text-light);
+            font-size: 1rem;
+            margin-bottom: 1rem;
+            transition: var(--transition);
+            box-sizing: border-box;
+        }
+        #name:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(201, 55, 193, 0.3);
+        }
+        #connect {
+            width: 100%;
+            padding: 1rem;
+            border: none;
+            border-radius: 0.75rem;
+            background: linear-gradient(45deg, var(--primary), var(--secondary));
+            color: white;
+            font-weight: 500;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        #connect:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 169, 255, 0.2);
+        }
+
+        /* --- Chat Area --- */
+        #messageArea {
+            height: 85vh;
+            max-height: 700px;
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-header {
+            padding: 1.25rem;
+            background: rgba(13, 17, 23, 0.5);
+            border-bottom: 1px solid var(--border-color);
+            text-align: center;
+        }
+        .chat-header h2 {
+            font-size: 1.25rem;
+            margin: 0;
+        }
+        #chat-box {
+            flex-grow: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        .message-form {
+            padding: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            border-top: 1px solid var(--border-color);
+        }
+        #message {
+            flex-grow: 1;
+            background: var(--bg-dark);
+            border: 1px solid var(--border-color);
+            color: var(--text-light);
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+        }
+        #message:focus {
+            outline: none;
+            border-color: var(--secondary);
+            box-shadow: 0 0 0 3px rgba(0, 169, 255, 0.3);
+        }
+        #send {
+            padding: 0.75rem;
+            aspect-ratio: 1/1;
+            border: none;
+            border-radius: 0.5rem;
+            background-color: var(--secondary);
+            color: white;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        #send:hover {
+            background-color: #0090d8;
+        }
+
+        /* --- Message Bubbles --- */
+        .message {
+            display: flex;
+            max-width: 80%;
+            animation: fadeIn 0.4s ease-out;
+        }
+        .message .avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            margin-right: 0.75rem;
+            flex-shrink: 0;
+        }
+        .message .text-content {
+            padding: 0.75rem 1rem;
+            border-radius: 1rem;
+            line-height: 1.5;
+        }
+        .message .info {
+            font-size: 0.75rem;
+            color: var(--text-dark);
+            margin-top: 0.25rem;
+        }
+
+        /* Received Messages */
+        .message.received {
+            align-self: flex-start;
+        }
+        .message.received .text-content {
+            background-color: var(--bg-medium);
+            border-bottom-left-radius: 0.25rem;
+        }
+
+        /* Sent Messages */
+        .message.sent {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+        .message.sent .avatar {
+            margin-right: 0;
+            margin-left: 0.75rem;
+        }
+        .message.sent .text-content {
+            background: linear-gradient(45deg, var(--primary), var(--secondary));
+            border-bottom-right-radius: 0.25rem;
+        }
+        .message.sent .info {
+            text-align: right;
+        }
+        
+        /* System Messages */
+        .system-message {
+            text-align: center;
+            color: var(--text-dark);
+            font-style: italic;
+            font-size: 0.875rem;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        /* Connection Status */
+        #connectionStatus {
+            position: fixed;
+            bottom: 1.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 0.5rem 1rem;
+            background: var(--bg-medium);
+            border: 1px solid var(--border-color);
+            border-radius: 99px;
+            font-size: 0.875rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: var(--shadow);
+            transition: opacity 0.5s ease, display 0.5s ease;
+        }
+        #connectionStatus.connected .status-dot {
+            background-color: #22c55e; /* Green */
+            animation: pulse 1.5s infinite;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #f97316; /* Orange */
+        }
+
+        /* Scrollbar */
+        #chat-box::-webkit-scrollbar { width: 6px; }
+        #chat-box::-webkit-scrollbar-track { background: transparent; }
+        #chat-box::-webkit-scrollbar-thumb { background-color: var(--secondary); border-radius: 3px; }
+
+        /* Utility */
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <!-- Login Screen -->
+        <div id="connect-container">
+            <div class="logo"><i class="fas fa-satellite-dish"></i></div>
+            <h2>Welcome to CyberChat</h2>
+            <p>Connect to the real-time public network.</p>
+            <input id="name" placeholder="Enter your callsign" autocomplete="off" />
+            <button id="connect">Establish Connection</button>
+        </div>
+        
+        <!-- Chat Screen (Initially Hidden) -->
+        <div id="messageArea" class="hidden">
+            <div class="chat-header">
+                <h2><i class="fas fa-globe"></i> Public Channel</h2>
+            </div>
+            <div id="chat-box"></div>
+            <div class="message-form">
+                <input id="message" placeholder="Transmit a message..." autocomplete="off" />
+                <button id="send"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Connection Status Indicator -->
+    <div id="connectionStatus">
+        <div class="status-dot"></div>
+        <span class="status-text">Connecting...</span>
+    </div>
+
+    <script>
+        // DOM Elements
+        const connectContainer = document.getElementById('connect-container');
+        const messageArea = document.getElementById('messageArea');
+        const connectButton = document.getElementById('connect');
+        const sendButton = document.getElementById('send');
+        const nameInput = document.getElementById('name');
+        const messageInput = document.getElementById('message');
+        const chatBox = document.getElementById('chat-box');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const statusText = connectionStatus.querySelector('.status-text');
+
+        let stompClient = null;
+        let username = '';
+        const colors = ['#c937c1', '#00a9ff', '#f97316', '#22c55e', '#ef4444', '#8b5cf6'];
+
+        function connect() {
+            username = nameInput.value.trim();
+            if (!username) {
+                alert('Please enter your callsign.');
+                return;
+            }
+            
+            connectContainer.classList.add('hidden');
+            messageArea.classList.remove('hidden');
+
+            const socket = new SockJS('/ws');
+            stompClient = Stomp.over(socket);
+            stompClient.debug = null;
+            stompClient.connect({}, onConnected, onError);
+        }
+
+        function onConnected() {
+            updateConnectionStatus(true);
+            stompClient.subscribe('/topic/messages', onMessageReceived);
+            stompClient.send("/app/sendMessage", {}, JSON.stringify({ sender: username, content: `has entered the network.`, type: 'JOIN' }));
+        }
+
+        function onError(error) {
+            console.error('Connection error!', error);
+            updateConnectionStatus(false);
+        }
+        
+        function updateConnectionStatus(isConnected) {
+            connectionStatus.classList.toggle('connected', isConnected);
+            statusText.textContent = isConnected ? 'Connection Established' : 'Connection Lost';
+            if (isConnected) {
+                setTimeout(() => {
+                    connectionStatus.style.opacity = '0';
+                    setTimeout(() => connectionStatus.style.display = 'none', 500);
+                }, 2000);
+            } else {
+                connectionStatus.style.opacity = '1';
+                connectionStatus.style.display = 'flex';
+            }
+        }
+
+        function sendMessage() {
+            const messageContent = messageInput.value.trim();
+            if (messageContent && stompClient) {
+                const chatMessage = { sender: username, content: messageContent, type: 'CHAT' };
+                stompClient.send("/app/sendMessage", {}, JSON.stringify(chatMessage));
+                messageInput.value = '';
+            }
+        }
+
+        function onMessageReceived(payload) {
+            const message = JSON.parse(payload.body);
+            const messageElement = document.createElement('div');
+
+            if (message.type === 'JOIN' || message.type === 'LEAVE') {
+                messageElement.classList.add('system-message');
+                messageElement.textContent = `// ${message.sender} ${message.content}`;
+            } else if (message.type === 'CHAT') {
+                const isSent = message.sender === username;
+                messageElement.classList.add('message', isSent ? 'sent' : 'received');
+
+                const avatar = document.createElement('div');
+                avatar.className = 'avatar';
+                avatar.style.backgroundColor = getAvatarColor(message.sender);
+                avatar.textContent = message.sender[0].toUpperCase();
+                
+                const messageBody = document.createElement('div');
+                messageBody.className = 'message-body';
+
+                const textContent = document.createElement('div');
+                textContent.className = 'text-content';
+                textContent.textContent = message.content;
+                
+                const info = document.createElement('div');
+                info.className = 'info';
+                info.textContent = `${isSent ? 'You' : message.sender} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+                messageBody.appendChild(textContent);
+                messageBody.appendChild(info);
+                
+                messageElement.appendChild(avatar);
+                messageElement.appendChild(messageBody);
+            }
+            chatBox.appendChild(messageElement);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function getAvatarColor(messageSender) {
+            let hash = 0;
+            for (let i = 0; i < messageSender.length; i++) {
+                hash = 31 * hash + messageSender.charCodeAt(i);
+            }
+            return colors[Math.abs(hash % colors.length)];
+        }
+
+        connectButton.addEventListener('click', connect);
+        sendButton.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+        nameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') connect(); });
+    </script>
+</body>
+</html>
